@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Turbo Racing Pro</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&display=swap');
+    body { margin: 0; background: #020617; color: white; font-family: 'Orbitron', sans-serif; overflow: hidden; touch-action: none; }
+    canvas { display: block; }
+    .ui-overlay { pointer-events: none; position: fixed; inset: 0; z-index: 10; }
+    .neon-border { border: 2px solid #3b82f6; box-shadow: 0 0 15px rgba(59, 130, 246, 0.5); }
+    .glass { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(10px); }
+    .speedometer { font-variant-numeric: tabular-nums; }
+    #startScreen { pointer-events: auto; }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center h-screen">
+
+  <!-- Start Screen -->
+  <div id="startScreen" class="ui-overlay flex flex-col items-center justify-center bg-slate-950/90 pointer-events-auto">
+    <h1 class="text-6xl font-black italic text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300 mb-2 animate__animated animate__pulse animate__infinite">TURBO PRO</h1>
+    <p class="text-blue-500/80 mb-10 tracking-[0.5em] text-xs uppercase">Procedural Racing Engine</p>
+    
+    <div class="grid gap-4 w-64">
+      <button onclick="startGame()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl shadow-[0_0_20px_rgba(37,99,235,0.4)] transition-all transform active:scale-95">
+        ИГРАТЬ
+      </button>
+      <button onclick="showLeaderboard()" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-3 rounded-xl transition-all">
+        РЕКОРДЫ
+      </button>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="ui-overlay hidden p-6">
+    <div class="flex justify-between items-start">
+      <div class="glass p-4 rounded-2xl border border-white/10">
+        <p class="text-[10px] text-blue-400 font-bold uppercase mb-1">Speed</p>
+        <p id="speedVal" class="text-3xl font-black speedometer">0</p>
+        <p class="text-[10px] text-white/40">KM/H</p>
+      </div>
+      <div class="glass p-4 rounded-2xl border border-white/10 text-right">
+        <p class="text-[10px] text-yellow-400 font-bold uppercase mb-1">Distance</p>
+        <p id="distVal" class="text-3xl font-black speedometer">0</p>
+        <p class="text-[10px] text-white/40">METERS</p>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const startScreen = document.getElementById('startScreen');
+    const hud = document.getElementById('hud');
+
+    let gameActive = false;
+    let score = 0;
+    let startTime = 0;
+    let speed = 0;
+    let playerX = 0;
+    let obstacles = [];
+    let frame = 0;
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      playerX = canvas.width / 2;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function startGame() {
+      startScreen.style.display = 'none';
+      hud.classList.remove('hidden');
+      gameActive = true;
+      score = 0;
+      speed = 10;
+      obstacles = [];
+      startTime = Date.now();
+      animate();
+    }
+
+    function animate() {
+      if (!gameActive) return;
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Draw Road Lines
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.2)';
+      ctx.lineWidth = 2;
+      for(let i = 0; i < 10; i++) {
+        let y = (frame * speed + i * 100) % canvas.height;
+        ctx.beginPath();
+        ctx.moveTo(canvas.width * 0.3, y);
+        ctx.lineTo(canvas.width * 0.3, y + 50);
+        ctx.moveTo(canvas.width * 0.7, y);
+        ctx.lineTo(canvas.width * 0.7, y + 50);
+        ctx.stroke();
+      }
+
+      // Handle Player
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = '#3b82f6';
+      ctx.fillStyle = '#3b82f6';
+      // Simple car shape
+      ctx.fillRect(playerX - 20, canvas.height - 120, 40, 70);
+      ctx.shadowBlur = 0;
+
+      // Obstacles logic
+      if (frame % 60 === 0) {
+        obstacles.push({
+          x: Math.random() * (canvas.width * 0.4) + canvas.width * 0.3,
+          y: -100,
+          w: 50, h: 50
+        });
+      }
+
+      obstacles.forEach((obs, index) => {
+        obs.y += speed;
+        ctx.fillStyle = '#f43f5e';
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#f43f5e';
+        ctx.fillRect(obs.x - obs.w/2, obs.y, obs.w, obs.h);
+        
+        // Collision
+        if (obs.y > canvas.height - 150 && obs.y < canvas.height - 50) {
+            if (Math.abs(playerX - obs.x) < 40) gameOver();
+        }
+
+        if (obs.y > canvas.height) obstacles.splice(index, 1);
+      });
+
+      speed += 0.005;
+      score += speed / 10;
+      frame++;
+
+      document.getElementById('speedVal').innerText = Math.floor(speed * 10);
+      document.getElementById('distVal').innerText = Math.floor(score);
+
+      requestAnimationFrame(animate);
+    }
+
+    function gameOver() {
+      gameActive = false;
+      const finalTime = (Date.now() - startTime) / 1000;
+      
+      fetch('/api/save-result', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            user: tg.initDataUnsafe.user,
+            score: score,
+            time: finalTime
+        })
+      });
+
+      tg.showPopup({
+        title: '💥 АВАРИЯ!',
+        message: `Вы проехали ${Math.floor(score)}м за ${finalTime.toFixed(1)}с.`,
+        buttons: [{type: 'ok'}]
+      }, () => {
+        location.reload();
+      });
+    }
+
+    window.addEventListener('touchmove', (e) => {
+      if (!gameActive) return;
+      playerX = e.touches[0].clientX;
+      if (playerX < canvas.width * 0.2) playerX = canvas.width * 0.2;
+      if (playerX > canvas.width * 0.8) playerX = canvas.width * 0.8;
+    });
+
+    function showLeaderboard() {
+        tg.showPopup({ message: "Загрузка таблицы лидеров через бота..." });
+        tg.close();
+    }
+  </script>
+</body>
+</html>
